@@ -41,7 +41,7 @@ cd arm
 
 ## Структура
 
-- `shaders/` — общие ядра Slang для настольной и Android-версии. CMake пишет модули SPIR-V в `build/shaders/`, а Android загружает их из `assets/shaders/` внутри APK. В блочных ядрах настольная сборка использует массивы разделяемой памяти 16 × 17, а Android задаёт `MATMUL_TILE_STRIDE=16` и использует массивы 16 × 16.
+- `shaders/` — общие ядра Slang. CMake пишет модули SPIR-V в `build/shaders/`, а Android загружает их из `assets/shaders/` внутри APK. В блочных ядрах настольная сборка использует массивы разделяемой памяти 16 × 17, а Android задаёт `MATMUL_TILE_STRIDE=16` и использует массивы 16 × 16.
 - `main.cpp`, `kernel_config.hpp` — параметры запуска, выбор шейдера и расчёт числа рабочих групп.
 - `compute_runtime.*`, `experiment.*` — Vulkan runtime, подготовка данных и экспорт результатов.
 - `arm/` — Android-приложение и скрипт запуска на устройстве.
