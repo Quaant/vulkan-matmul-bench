@@ -1,0 +1,74 @@
+plugins {
+    // Указываем версию плагина, чтобы Gradle мог его найти и скачать
+    id 'com.android.application' version '8.3.0'
+}
+
+android {
+    namespace 'com.example.matmulbench' // Пространство имён для R-класса
+    compileSdk 34 // Версия SDK для компиляции
+
+    defaultConfig {
+        applicationId "com.example.matmulbench"
+        minSdk 29 // Ваш Samsung A32 точно поддерживает (Vulkan 1.1 требует минимум 24)
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+
+        // Указываем ABI, так как ваш телефон на ARM64
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    // Блок для подключения вашего CMakeLists.txt
+    externalNativeBuild {
+        cmake {
+            // Путь к вашему CMakeLists.txt, который мы адаптировали ранее
+            path "src/main/cpp/CMakeLists.txt"
+        }
+    }
+
+    // Настройки для упаковки шейдеров в APK
+    sourceSets {
+        main {
+            // Указываем Gradle, что .spv файлы лежат в assets/shaders
+            assets.srcDirs = ["$buildDir/generated/matmulAssets"]
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+// Compile the shared shader sources with the original Android tile stride.
+def shaderNames = ['matmul', 'matmul_contiguous', 'matmul_tiled',
+                   'matmul_tiled_register', 'matmul_tiled_full', 'matmul_narrow', 'gemv', 'gemv_column']
+def shaderRoot = new File(rootProject.projectDir.parentFile, 'shaders')
+def shaderSource = { name -> new File(shaderRoot, "${name}.slang") }
+def shaderOutput = file("$buildDir/generated/matmulAssets/shaders")
+tasks.register('compileMatmulShaders') {
+    inputs.files(shaderNames.collect { shaderSource(it) })
+    inputs.file(new File(shaderRoot, 'matmul_register_impl.slangh'))
+    outputs.dir(shaderOutput)
+    doLast {
+        shaderOutput.mkdirs()
+        shaderNames.each { name ->
+            exec {
+                executable System.getenv('SLANGC') ?: 'slangc'
+                args shaderSource(name).absolutePath, '-target', 'spirv', '-profile', 'spirv_1_5',
+                     '-entry', 'computeMain', '-stage', 'compute', '-fvk-use-entrypoint-name',
+                     '-DMATMUL_TILE_STRIDE=16',
+                     '-o', new File(shaderOutput, "${name}.spv").absolutePath
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn('compileMatmulShaders') }

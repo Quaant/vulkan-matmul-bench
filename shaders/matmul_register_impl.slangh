@@ -1,0 +1,67 @@
+StructuredBuffer<float> A;
+StructuredBuffer<float> B;
+RWStructuredBuffer<float> C;
+uniform uint M;
+uniform uint N;
+uniform uint K;
+
+// Keep the same shared-memory stride as the platform's tiled baseline.
+#ifndef MATMUL_TILE_STRIDE
+#define MATMUL_TILE_STRIDE 17
+#endif
+groupshared float tileA[16][MATMUL_TILE_STRIDE];
+groupshared float tileB[16][MATMUL_TILE_STRIDE];
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 groupID : SV_GroupID, uint3 localID : SV_GroupThreadID) {
+    uint rowBase = groupID.y * 16;
+    uint colBase = groupID.x * 16;
+    uint tid = localID.y * 8 + localID.x;
+    // Adjacent lanes consume adjacent columns in each half of the tile.
+    uint r0 = localID.y;
+    uint r1 = r0 + 8;
+    uint c0 = localID.x;
+    uint c1 = c0 + 8;
+    float s00 = 0.0f, s01 = 0.0f, s10 = 0.0f, s11 = 0.0f;
+
+    for (uint kb = 0; kb < K; kb += 16) {
+        // 64 threads cooperatively load all 256 entries of each input tile.
+        [unroll]
+        for (uint load = 0; load < 4; ++load) {
+            uint index = tid + load * 64;
+            uint y = index / 16;
+            uint x = index % 16;
+#if FULL_TILES
+            tileA[y][x] = A[(rowBase + y) * K + kb + x];
+            tileB[y][x] = B[(kb + y) * N + colBase + x];
+#else
+            tileA[y][x] = rowBase + y < M && kb + x < K ? A[(rowBase + y) * K + kb + x] : 0.0f;
+            tileB[y][x] = kb + y < K && colBase + x < N ? B[(kb + y) * N + colBase + x] : 0.0f;
+#endif
+        }
+        GroupMemoryBarrierWithGroupSync();
+        [unroll]
+        for (uint i = 0; i < 16; ++i) {
+            float a0 = tileA[r0][i], a1 = tileA[r1][i];
+            float b0 = tileB[i][c0], b1 = tileB[i][c1];
+            s00 += a0 * b0;
+            s01 += a0 * b1;
+            s10 += a1 * b0;
+            s11 += a1 * b1;
+        }
+        // Out-of-range output threads also participate in both barriers.
+        GroupMemoryBarrierWithGroupSync();
+    }
+#if FULL_TILES
+    C[(rowBase + r0) * N + colBase + c0] = s00;
+    C[(rowBase + r0) * N + colBase + c1] = s01;
+    C[(rowBase + r1) * N + colBase + c0] = s10;
+    C[(rowBase + r1) * N + colBase + c1] = s11;
+#else
+    if (rowBase + r0 < M && colBase + c0 < N) C[(rowBase + r0) * N + colBase + c0] = s00;
+    if (rowBase + r0 < M && colBase + c1 < N) C[(rowBase + r0) * N + colBase + c1] = s01;
+    if (rowBase + r1 < M && colBase + c0 < N) C[(rowBase + r1) * N + colBase + c0] = s10;
+    if (rowBase + r1 < M && colBase + c1 < N) C[(rowBase + r1) * N + colBase + c1] = s11;
+#endif
+}

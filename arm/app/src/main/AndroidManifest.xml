@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.matmulbench">
+
+    <!-- Ваш Samsung A32 поддерживает Vulkan 1.1 (API 28+), но можно поставить и ниже для совместимости -->
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <!-- Разрешаем приложению использовать Vulkan (необязательно, но полезно для фильтрации в Play Store) -->
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
+
+    <application
+        android:label="MatMulBench"
+        android:hasCode="false">
+
+        <!-- Это ключевая часть: говорим Android, что у нас нет Java-кода -->
+        <activity
+            android:name="android.app.NativeActivity"
+            android:label="MatMulBench"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+
+            <!-- Указываем имя вашей нативной библиотеки (без префикса lib и расширения .so) -->
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="matmul_android" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

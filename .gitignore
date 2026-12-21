@@ -1,0 +1,9 @@
+/build*/
+/results/
+/arm/.gradle/
+/arm/.cxx/
+/arm/build/
+/arm/app/.cxx/
+/arm/app/build/
+/arm/local.properties
+__pycache__/
